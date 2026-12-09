@@ -1,0 +1,1569 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>旅行規劃</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Huninn&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="brand" id="brandArt" aria-hidden="true"></div>
+  <div class="headline">
+    <h1 id="tripTitle">旅行規劃</h1>
+    <p id="tripMeta" class="trip-meta"></p>
+  </div>
+  <div class="header-stats">
+    <span class="stat"><b id="statDays">0</b> 天</span>
+    <span class="stat"><b id="statPlaces">0</b> 個地點</span>
+    <span class="stat cost-stat">總花費 <b id="totalCost">＊＊＊＊</b>
+      <button id="eyeBtn" class="eye-btn" aria-label="顯示或隱藏總花費" aria-pressed="false"></button>
+    </span>
+  </div>
+</header>
+
+<nav class="tabs" role="tablist" aria-label="頁面">
+  <button role="tab" data-tab="plan" class="tab active" aria-selected="true">行程規劃</button>
+  <button role="tab" data-tab="expenses" class="tab" aria-selected="false">費用總覽</button>
+  <button role="tab" data-tab="packing" class="tab" aria-selected="false">攜帶用品</button>
+</nav>
+
+<main>
+  <section id="planpage" class="page">
+    <div class="workspace" id="workspace">
+      <section class="mappanel" id="mappanel" aria-label="地圖">
+        <div class="mapheading">
+          <h2>地圖</h2>
+          <div class="maptools">
+            <button id="previewroute" class="previewroute map-btn active">路徑預覽</button>
+            <button id="overview" class="map-btn">整天概覽</button>
+            <button id="fit" class="fit map-btn" aria-label="縮放到全部地點">⌖</button>
+          </div>
+        </div>
+        <div class="map-wrap">
+          <div id="map" role="img" aria-label="當日行程地圖"></div>
+          <div id="mapFallback" class="map-fallback" hidden></div>
+        </div>
+        <div id="mapLinks" class="map-links"></div>
+        <details class="routepanel" id="routepanel" open>
+          <summary>交通明細</summary>
+          <div id="routeList" class="route-list"></div>
+        </details>
+      </section>
+
+      <section class="calendarpanel" id="calendarpanel" aria-label="行事曆">
+        <div class="paneltoolbar">
+          <div class="toolbar-title">
+            <h2>行事曆</h2>
+            <span id="monthLabel" class="month-label"></span>
+          </div>
+          <div class="toolbarbuttons">
+            <button id="undoBtn" class="btn" disabled>復原</button>
+            <button id="addBtn" class="btn btn-add" aria-label="新增行程"><span class="add-text">新增行程</span><span class="add-plus">＋</span></button>
+          </div>
+          <div class="calendar-viewtoggle" role="group" aria-label="檢視">
+            <button id="viewWeek" class="view-btn active" aria-pressed="true">週</button>
+            <button id="viewDay" class="view-btn" aria-pressed="false">單日</button>
+          </div>
+        </div>
+        <div class="timeline-dates" id="dateStrip"></div>
+        <div id="calendar" class="calendar"></div>
+      </section>
+    </div>
+  </section>
+
+  <section id="expensespage" class="page expensespage" hidden></section>
+  <section id="packingpage" class="page packingpage" hidden></section>
+</main>
+
+<div class="fab" id="fab">
+  <ul id="fabMenu" class="fab-menu" hidden>
+    <li><button data-act="add">＋ 新增行程</button></li>
+    <li><button data-act="undo">↶ 復原</button></li>
+    <li><button data-act="export-json">⇩ 匯出 JSON</button></li>
+    <li><button data-act="import-json">⇧ 匯入 JSON</button></li>
+    <li><button data-act="export-ics">📅 匯出 ICS</button></li>
+    <li><button data-act="reset">⟲ 還原初始資料</button></li>
+  </ul>
+  <button id="fabBtn" class="fab-btn" aria-label="工具選單" aria-expanded="false" aria-controls="fabMenu"><span class="burger" aria-hidden="true"><i></i><i></i><i></i></span></button>
+</div>
+<input type="file" id="importFile" accept="application/json,.json" hidden>
+
+<dialog id="editDialog" class="dialog"></dialog>
+<dialog id="previewDialog" class="dialog"></dialog>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" onerror="window.__noLeaflet=true"></script>
+<script id="embedded-trip-data" type="application/json">
+{
+  "schema": 1,
+  "meta": {
+    "name": "名古屋・大阪 親子之旅",
+    "destination": "名古屋・鈴鹿・大阪",
+    "start": "2026-12-10",
+    "end": "2026-12-17",
+    "tz": "Asia/Tokyo",
+    "homeTz": "Asia/Taipei",
+    "currency": "JPY",
+    "settleCurrency": "TWD",
+    "rates": {
+      "JPY": 0.21,
+      "TWD": 1
+    },
+    "rateAssumed": true,
+    "travelers": {
+      "adults": 4,
+      "children": 1,
+      "childAge": null
+    },
+    "luggage": "大行李 2、手提 2、嬰兒推車 1",
+    "lodgings": [
+      {
+        "name": "HOTEL CAMPANA NAGOYA（ベッセルホテルカンパーナ名古屋）",
+        "from": "2026-12-10",
+        "to": "2026-12-13",
+        "booked": true,
+        "address": "愛知縣名古屋市中村區名駅2-30-7（〒450-0002）"
+      },
+      {
+        "name": "Osaka Namba by IHG（推測為 Holiday Inn Osaka Namba）",
+        "from": "2026-12-13",
+        "to": "2026-12-17",
+        "booked": true,
+        "address": "大阪市中央區宗右衛門町5-15（〒542-0084）",
+        "checkin": "15:00",
+        "checkout": "11:00"
+      }
+    ]
+  },
+  "items": [
+    {
+      "id": "i-001",
+      "date": "2026-12-10",
+      "start": "16:05",
+      "duration": 165,
+      "category": "flight",
+      "mode": "plane",
+      "locked": true,
+      "name": "IT706 桃園 T1 15:05 → 名古屋中部 18:50",
+      "address": "桃園國際機場 第1航廈 → 中部國際機場",
+      "lat": 34.8584,
+      "lng": 136.8054,
+      "cost": {
+        "amount": null,
+        "currency": "TWD",
+        "unit": "person",
+        "status": "tbd"
+      },
+      "note": "票面時間：台灣 15:05 起飛、日本當地 18:50 抵達。時間軸一律用日本時間，所以顯示為 16:05–18:50（航程約 2 小時 45 分）。報到航廈 T1（虎航）。",
+      "localTimes": {
+        "dep": "15:05",
+        "arr": "18:50",
+        "depTz": "台灣",
+        "arrTz": "日本"
+      }
+    },
+    {
+      "id": "i-002",
+      "date": "2026-12-10",
+      "start": "18:50",
+      "duration": 70,
+      "category": "transport",
+      "mode": "walk",
+      "segments": [
+        {
+          "mode": "walk",
+          "min": 70
+        }
+      ],
+      "name": "入境、領行李",
+      "address": "中部國際機場",
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "group",
+        "status": "tbd"
+      },
+      "note": "大行李 2、手提 2、嬰兒推車 1。時長為估算。"
+    },
+    {
+      "id": "i-003",
+      "date": "2026-12-10",
+      "start": "20:10",
+      "duration": 45,
+      "category": "transport",
+      "mode": "train",
+      "segments": [
+        {
+          "mode": "walk",
+          "min": 5
+        },
+        {
+          "mode": "train",
+          "min": 35
+        },
+        {
+          "mode": "walk",
+          "min": 5
+        }
+      ],
+      "name": "名鐵 μSKY 往名古屋",
+      "address": "中部國際機場站 → 名鐵名古屋站",
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "person",
+        "status": "tbd"
+      },
+      "note": "班次與車程待確認（估算）。"
+    },
+    {
+      "id": "i-004",
+      "date": "2026-12-10",
+      "start": "21:00",
+      "duration": 30,
+      "category": "lodging",
+      "name": "入住 HOTEL CAMPANA NAGOYA",
+      "address": "愛知縣名古屋市中村區名駅2-30-7（〒450-0002）",
+      "lat": 35.1696,
+      "lng": 136.8855,
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "group",
+        "status": "tbd"
+      },
+      "note": "已訂。官方站名為ベッセルホテルカンパーナ名古屋。從名古屋站桜通口步行約 9 分鐘、地下鐵 1 號出口約 4 分鐘（旅行社頁面）。入住時間頁面未列，待確認。座標為概略位置。"
+    },
+    {
+      "id": "i-005",
+      "date": "2026-12-10",
+      "start": "21:45",
+      "duration": 45,
+      "category": "food",
+      "name": "宵夜／簡單晚餐（待選）",
+      "address": "飯店周邊",
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "person",
+        "status": "tbd"
+      },
+      "note": "佔位項目，可改成想吃的店。"
+    },
+    {
+      "id": "i-010",
+      "date": "2026-12-11",
+      "start": "08:45",
+      "duration": 50,
+      "category": "transport",
+      "mode": "train",
+      "segments": [
+        {
+          "mode": "walk",
+          "min": 10
+        },
+        {
+          "mode": "train",
+          "min": 30
+        },
+        {
+          "mode": "walk",
+          "min": 10
+        }
+      ],
+      "name": "名古屋站 → 金城ふ頭（あおなみ線）",
+      "address": "名古屋站 → 金城ふ頭站",
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "person",
+        "status": "tbd"
+      },
+      "note": "車程與票價待確認（估算）。"
+    },
+    {
+      "id": "i-011",
+      "date": "2026-12-11",
+      "start": "10:00",
+      "duration": 150,
+      "category": "spot",
+      "name": "名古屋樂高樂園（上午）",
+      "address": "愛知縣名古屋市港區金城ふ頭2-2-1",
+      "lat": 35.0498,
+      "lng": 136.8431,
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "person",
+        "status": "tbd"
+      },
+      "note": "開園與閉園時間依日期不同，請查官方日曆確認。12/11 園內有聖誕活動（11/20–12/25）。"
+    },
+    {
+      "id": "i-012",
+      "date": "2026-12-11",
+      "start": "12:30",
+      "duration": 60,
+      "category": "food",
+      "name": "午餐（園內或金城ふ頭周邊）",
+      "address": "金城ふ頭",
+      "lat": 35.0498,
+      "lng": 136.8431,
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "person",
+        "status": "tbd"
+      },
+      "note": ""
+    },
+    {
+      "id": "i-013",
+      "date": "2026-12-11",
+      "start": "13:30",
+      "duration": 180,
+      "category": "spot",
+      "name": "名古屋樂高樂園（下午）",
+      "address": "愛知縣名古屋市港區金城ふ頭2-2-1",
+      "lat": 35.0498,
+      "lng": 136.8431,
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "group",
+        "status": "tbd"
+      },
+      "note": "票價只需在上午那筆填一次，這筆保留空白。"
+    },
+    {
+      "id": "i-014",
+      "date": "2026-12-11",
+      "start": "16:45",
+      "duration": 50,
+      "category": "transport",
+      "mode": "train",
+      "segments": [
+        {
+          "mode": "walk",
+          "min": 10
+        },
+        {
+          "mode": "train",
+          "min": 30
+        },
+        {
+          "mode": "walk",
+          "min": 10
+        }
+      ],
+      "name": "金城ふ頭 → 名古屋站",
+      "address": "金城ふ頭站 → 名古屋站",
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "person",
+        "status": "tbd"
+      },
+      "note": ""
+    },
+    {
+      "id": "i-015",
+      "date": "2026-12-11",
+      "start": "18:00",
+      "duration": 90,
+      "category": "food",
+      "name": "名古屋站周邊晚餐（待選）",
+      "address": "名古屋站周邊",
+      "lat": 35.1709,
+      "lng": 136.8815,
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "person",
+        "status": "tbd"
+      },
+      "note": "佔位項目。"
+    },
+    {
+      "id": "i-020",
+      "date": "2026-12-12",
+      "start": "08:15",
+      "duration": 110,
+      "category": "transport",
+      "mode": "train",
+      "segments": [
+        {
+          "mode": "walk",
+          "min": 10
+        },
+        {
+          "mode": "train",
+          "min": 50
+        },
+        {
+          "mode": "bus",
+          "min": 35
+        },
+        {
+          "mode": "walk",
+          "min": 15
+        }
+      ],
+      "name": "名古屋 → 鈴鹿賽道（近鐵＋巴士／伊勢鐵道）",
+      "address": "名古屋站 → 鈴鹿賽道樂園",
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "person",
+        "status": "tbd"
+      },
+      "note": "路線、班次、車程全部待確認（估算），請用乘換案內核對。"
+    },
+    {
+      "id": "i-021",
+      "date": "2026-12-12",
+      "start": "10:15",
+      "duration": 135,
+      "category": "spot",
+      "name": "鈴鹿賽道樂園（上午）",
+      "address": "三重縣鈴鹿市稲生町7992",
+      "lat": 34.8431,
+      "lng": 136.5342,
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "person",
+        "status": "tbd"
+      },
+      "note": "一般營業約 10:00–17:00，依季節與星期而異（待確認）。12/12 屬於聖誕活動期間（11/21–12/27）。"
+    },
+    {
+      "id": "i-022",
+      "date": "2026-12-12",
+      "start": "12:30",
+      "duration": 60,
+      "category": "food",
+      "name": "午餐（園內）",
+      "address": "鈴鹿賽道樂園",
+      "lat": 34.8431,
+      "lng": 136.5342,
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "person",
+        "status": "tbd"
+      },
+      "note": ""
+    },
+    {
+      "id": "i-023",
+      "date": "2026-12-12",
+      "start": "13:30",
+      "duration": 150,
+      "category": "spot",
+      "name": "鈴鹿賽道樂園（下午）",
+      "address": "三重縣鈴鹿市稲生町7992",
+      "lat": 34.8431,
+      "lng": 136.5342,
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "group",
+        "status": "tbd"
+      },
+      "note": ""
+    },
+    {
+      "id": "i-024",
+      "date": "2026-12-12",
+      "start": "16:15",
+      "duration": 110,
+      "category": "transport",
+      "mode": "train",
+      "segments": [
+        {
+          "mode": "walk",
+          "min": 15
+        },
+        {
+          "mode": "bus",
+          "min": 35
+        },
+        {
+          "mode": "train",
+          "min": 50
+        },
+        {
+          "mode": "walk",
+          "min": 10
+        }
+      ],
+      "name": "鈴鹿賽道 → 名古屋",
+      "address": "鈴鹿賽道樂園 → 名古屋站",
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "person",
+        "status": "tbd"
+      },
+      "note": "傍晚班次待確認。"
+    },
+    {
+      "id": "i-025",
+      "date": "2026-12-12",
+      "start": "18:30",
+      "duration": 90,
+      "category": "food",
+      "name": "名古屋晚餐（待選）",
+      "address": "名古屋站周邊",
+      "lat": 35.1709,
+      "lng": 136.8815,
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "person",
+        "status": "tbd"
+      },
+      "note": "佔位項目，可改成名古屋飯。"
+    },
+    {
+      "id": "i-030",
+      "date": "2026-12-13",
+      "start": "09:30",
+      "duration": 30,
+      "category": "lodging",
+      "name": "退房 HOTEL CAMPANA NAGOYA",
+      "address": "愛知縣名古屋市中村區名駅2-30-7（〒450-0002）",
+      "lat": 35.1696,
+      "lng": 136.8855,
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "group",
+        "status": "tbd"
+      },
+      "note": "退房時間頁面未列，待向飯店確認。"
+    },
+    {
+      "id": "i-031",
+      "date": "2026-12-13",
+      "start": "10:15",
+      "duration": 95,
+      "category": "transport",
+      "mode": "shinkansen",
+      "segments": [
+        {
+          "mode": "walk",
+          "min": 10
+        },
+        {
+          "mode": "shinkansen",
+          "min": 55
+        },
+        {
+          "mode": "subway",
+          "min": 30
+        }
+      ],
+      "name": "名古屋 → 新大阪 → 難波",
+      "address": "名古屋站 → 新大阪站 → 難波站",
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "person",
+        "status": "tbd"
+      },
+      "note": "新幹線班次、座位（大行李＋推車建議訂有大型行李置物的座位）與票價待確認。"
+    },
+    {
+      "id": "i-032",
+      "date": "2026-12-13",
+      "start": "13:30",
+      "duration": 90,
+      "category": "food",
+      "name": "午餐：大阪萬豪都酒店（天王寺）",
+      "address": "大阪市阿倍野區阿倍野筋1-1-43（〒545-0052），離天王寺站步行約 3 分鐘",
+      "lat": 34.64599,
+      "lng": 135.514274,
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "person",
+        "status": "tbd"
+      },
+      "note": "你指定 12/13 13:30 在天王寺的萬豪酒店用餐。地址與座標取自萬豪官網。是否需要訂位、餐廳與菜單待確認。",
+      "locked": false
+    },
+    {
+      "id": "i-033",
+      "date": "2026-12-13",
+      "start": "12:00",
+      "duration": 30,
+      "category": "lodging",
+      "name": "寄放行李／入住 Osaka Namba by IHG",
+      "address": "大阪市中央區宗右衛門町5-15（〒542-0084）",
+      "lat": 34.669,
+      "lng": 135.5022,
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "group",
+        "status": "tbd"
+      },
+      "note": "名稱推測為 Holiday Inn Osaka Namba by IHG，請確認是同一間。官方入住 15:00、退房 11:00，距離難波站步行約 6 分鐘。12/13 先寄放行李，午餐後回難波再辦理入住。座標為概略位置。"
+    },
+    {
+      "id": "i-090",
+      "date": "2026-12-17",
+      "start": "08:30",
+      "duration": 30,
+      "category": "lodging",
+      "name": "退房 Osaka Namba by IHG",
+      "address": "大阪市中央區宗右衛門町5-15（〒542-0084）",
+      "lat": 34.669,
+      "lng": 135.5022,
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "group",
+        "status": "tbd"
+      },
+      "note": "官方退房時間 11:00。"
+    },
+    {
+      "id": "i-091",
+      "date": "2026-12-17",
+      "start": "09:05",
+      "duration": 60,
+      "category": "transport",
+      "mode": "train",
+      "segments": [
+        {
+          "mode": "walk",
+          "min": 10
+        },
+        {
+          "mode": "train",
+          "min": 45
+        },
+        {
+          "mode": "walk",
+          "min": 5
+        }
+      ],
+      "name": "難波 → 關西機場（南海電鐵）",
+      "address": "難波站 → 關西機場站",
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "person",
+        "status": "tbd"
+      },
+      "note": "班次與票價待確認。"
+    },
+    {
+      "id": "i-092",
+      "date": "2026-12-17",
+      "start": "10:10",
+      "duration": 120,
+      "category": "transport",
+      "mode": "walk",
+      "segments": [
+        {
+          "mode": "walk",
+          "min": 120
+        }
+      ],
+      "name": "報到、托運、安檢（T1）",
+      "address": "關西國際機場 第1航廈",
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "group",
+        "status": "tbd"
+      },
+      "note": "帶嬰兒推車與兩件大行李，預留較充裕時間。"
+    },
+    {
+      "id": "i-093",
+      "date": "2026-12-17",
+      "start": "13:40",
+      "duration": 180,
+      "category": "flight",
+      "mode": "plane",
+      "locked": true,
+      "name": "SL 397 關西 T1 13:40 → 桃園 T1 15:40",
+      "address": "關西國際機場 第1航廈 → 桃園國際機場 第1航廈",
+      "lat": 34.432,
+      "lng": 135.2304,
+      "cost": {
+        "amount": null,
+        "currency": "TWD",
+        "unit": "person",
+        "status": "tbd"
+      },
+      "note": "票面時間：日本 13:40 起飛、台灣 15:40 抵達。時間軸用日本時間，顯示為 13:40–16:40（航程約 3 小時）。",
+      "localTimes": {
+        "dep": "13:40",
+        "arr": "15:40",
+        "depTz": "日本",
+        "arrTz": "台灣"
+      }
+    },
+    {
+      "id": "i-034",
+      "date": "2026-12-13",
+      "start": "15:45",
+      "duration": 90,
+      "category": "spot",
+      "name": "道頓堀",
+      "address": "大阪市中央區道頓堀",
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "group",
+        "status": "tbd"
+      },
+      "note": "固力果跑跑人招牌、章魚燒、大阪燒的美食商圈。拍照與逛街為主，推車人多時要留意。",
+      "lat": 34.6687,
+      "lng": 135.5013
+    },
+    {
+      "id": "i-035",
+      "date": "2026-12-13",
+      "start": "17:15",
+      "duration": 10,
+      "category": "transport",
+      "name": "道頓堀 → 心齋橋",
+      "address": "道頓堀 → 心齋橋筋",
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "group",
+        "status": "tbd"
+      },
+      "note": "步行，距離約 400 公尺（估算）。",
+      "mode": "walk",
+      "segments": [
+        {
+          "mode": "walk",
+          "min": 10
+        }
+      ]
+    },
+    {
+      "id": "i-036",
+      "date": "2026-12-13",
+      "start": "17:30",
+      "duration": 60,
+      "category": "spot",
+      "name": "心齋橋",
+      "address": "大阪市中央區心齋橋筋",
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "group",
+        "status": "tbd"
+      },
+      "note": "藥妝、服飾、伴手禮購物商圈。",
+      "lat": 34.6725,
+      "lng": 135.5011
+    },
+    {
+      "id": "i-037",
+      "date": "2026-12-13",
+      "start": "18:45",
+      "duration": 90,
+      "category": "food",
+      "name": "道頓堀晚餐（章魚燒／大阪燒）",
+      "address": "道頓堀周邊",
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "person",
+        "status": "tbd"
+      },
+      "note": "具體店家待選。",
+      "lat": 34.6687,
+      "lng": 135.5013
+    },
+    {
+      "id": "i-040",
+      "date": "2026-12-14",
+      "start": "09:00",
+      "duration": 55,
+      "category": "transport",
+      "name": "難波 → 大阪港（地鐵）",
+      "address": "難波站 → 大阪港站",
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "person",
+        "status": "tbd"
+      },
+      "note": "御堂筋線轉中央線，轉乘與時長為估算，需用乘換案內確認。帶推車請留意電梯位置。",
+      "mode": "subway",
+      "segments": [
+        {
+          "mode": "walk",
+          "min": 10
+        },
+        {
+          "mode": "subway",
+          "min": 35
+        },
+        {
+          "mode": "walk",
+          "min": 10
+        }
+      ]
+    },
+    {
+      "id": "i-041",
+      "date": "2026-12-14",
+      "start": "10:00",
+      "duration": 180,
+      "category": "spot",
+      "name": "大阪海遊館",
+      "address": "大阪市港區海岸通1-1-10",
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "person",
+        "status": "tbd"
+      },
+      "note": "以鯨鯊與大型太平洋水槽聞名。營業時間與票價待確認（官方網站）。建議事先買票、避開開館後人潮。",
+      "lat": 34.6545,
+      "lng": 135.429
+    },
+    {
+      "id": "i-042",
+      "date": "2026-12-14",
+      "start": "13:00",
+      "duration": 60,
+      "category": "food",
+      "name": "天保山 Market Place 午餐",
+      "address": "天保山 Market Place",
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "person",
+        "status": "tbd"
+      },
+      "note": "海遊館旁商場內的餐廳，店家待選。",
+      "lat": 34.6553,
+      "lng": 135.4293
+    },
+    {
+      "id": "i-043",
+      "date": "2026-12-14",
+      "start": "14:15",
+      "duration": 75,
+      "category": "spot",
+      "name": "天保山 Market Place",
+      "address": "大阪市港區海岸通1-1-10 旁",
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "group",
+        "status": "tbd"
+      },
+      "note": "購物、伴手禮、特色商店。",
+      "lat": 34.6553,
+      "lng": 135.4293
+    },
+    {
+      "id": "i-044",
+      "date": "2026-12-14",
+      "start": "15:45",
+      "duration": 55,
+      "category": "transport",
+      "name": "大阪港 → 難波（地鐵）",
+      "address": "大阪港站 → 難波站",
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "person",
+        "status": "tbd"
+      },
+      "note": "時長為估算。",
+      "mode": "subway",
+      "segments": [
+        {
+          "mode": "walk",
+          "min": 10
+        },
+        {
+          "mode": "subway",
+          "min": 35
+        },
+        {
+          "mode": "walk",
+          "min": 10
+        }
+      ]
+    },
+    {
+      "id": "i-045",
+      "date": "2026-12-14",
+      "start": "17:00",
+      "duration": 60,
+      "category": "lodging",
+      "name": "回飯店休息",
+      "address": "大阪市中央區宗右衛門町5-15（〒542-0084）",
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "group",
+        "status": "tbd"
+      },
+      "note": "給孩子休息、整理戰利品。",
+      "lat": 34.669,
+      "lng": 135.5022
+    },
+    {
+      "id": "i-046",
+      "date": "2026-12-14",
+      "start": "18:15",
+      "duration": 90,
+      "category": "food",
+      "name": "難波晚餐（待選）",
+      "address": "難波周邊",
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "person",
+        "status": "tbd"
+      },
+      "note": "佔位項目。",
+      "lat": 34.6659,
+      "lng": 135.5013
+    },
+    {
+      "id": "i-050",
+      "date": "2026-12-15",
+      "start": "09:45",
+      "duration": 30,
+      "category": "transport",
+      "name": "難波 → 梅田（御堂筋線）",
+      "address": "難波站 → 大阪／梅田站",
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "person",
+        "status": "tbd"
+      },
+      "note": "御堂筋線直達，約 10 分鐘，加上步行為估算。",
+      "mode": "subway",
+      "segments": [
+        {
+          "mode": "walk",
+          "min": 10
+        },
+        {
+          "mode": "subway",
+          "min": 10
+        },
+        {
+          "mode": "walk",
+          "min": 10
+        }
+      ]
+    },
+    {
+      "id": "i-051",
+      "date": "2026-12-15",
+      "start": "10:30",
+      "duration": 90,
+      "category": "spot",
+      "name": "Grand Front Osaka",
+      "address": "大阪市北區大深町",
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "group",
+        "status": "tbd"
+      },
+      "note": "大阪車站旁的大型購物商場。營業時間與票價待確認（官方網站）。",
+      "lat": 34.7055,
+      "lng": 135.4957
+    },
+    {
+      "id": "i-052",
+      "date": "2026-12-15",
+      "start": "12:00",
+      "duration": 60,
+      "category": "food",
+      "name": "午餐（Grand Front Osaka 或周邊）",
+      "address": "Grand Front Osaka 周邊",
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "person",
+        "status": "tbd"
+      },
+      "note": "店家待選。",
+      "lat": 34.7055,
+      "lng": 135.4957
+    },
+    {
+      "id": "i-053",
+      "date": "2026-12-15",
+      "start": "13:15",
+      "duration": 60,
+      "category": "spot",
+      "name": "Grand Green Osaka",
+      "address": "大阪市北區（大阪站北側）",
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "group",
+        "status": "tbd"
+      },
+      "note": "公園綠地與商店，適合散步休息，讓孩子活動。",
+      "lat": 34.7075,
+      "lng": 135.4948
+    },
+    {
+      "id": "i-054",
+      "date": "2026-12-15",
+      "start": "14:30",
+      "duration": 90,
+      "category": "spot",
+      "name": "Daimaru 梅田店（Pokémon Center、Nintendo OSAKA）",
+      "address": "大阪市北區梅田3-1-1",
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "group",
+        "status": "tbd"
+      },
+      "note": "專門店營業時間與排隊規則待確認。",
+      "lat": 34.703,
+      "lng": 135.496
+    },
+    {
+      "id": "i-055",
+      "date": "2026-12-15",
+      "start": "16:00",
+      "duration": 15,
+      "category": "transport",
+      "name": "Daimaru 梅田 → 梅田空中庭園",
+      "address": "Daimaru 梅田 → 梅田藍天大廈",
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "group",
+        "status": "tbd"
+      },
+      "note": "步行，實際走法與時長待確認（估算）。",
+      "mode": "walk",
+      "segments": [
+        {
+          "mode": "walk",
+          "min": 15
+        }
+      ]
+    },
+    {
+      "id": "i-056",
+      "date": "2026-12-15",
+      "start": "16:15",
+      "duration": 90,
+      "category": "spot",
+      "name": "梅田空中庭園展望台",
+      "address": "大阪市北區大淀中1-1-88",
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "person",
+        "status": "tbd"
+      },
+      "note": "日落時間約 17:00（估算），大阪市區全景與夕陽。營業時間與票價待確認（官方網站）。",
+      "lat": 34.7053,
+      "lng": 135.4903
+    },
+    {
+      "id": "i-057",
+      "date": "2026-12-15",
+      "start": "18:00",
+      "duration": 75,
+      "category": "food",
+      "name": "梅田晚餐（待選）",
+      "address": "梅田周邊",
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "person",
+        "status": "tbd"
+      },
+      "note": "佔位項目。",
+      "lat": 34.7055,
+      "lng": 135.4957
+    },
+    {
+      "id": "i-058",
+      "date": "2026-12-15",
+      "start": "19:15",
+      "duration": 40,
+      "category": "transport",
+      "name": "梅田 → 難波",
+      "address": "梅田站 → 難波站",
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "person",
+        "status": "tbd"
+      },
+      "note": "御堂筋線，時長為估算。",
+      "mode": "subway",
+      "segments": [
+        {
+          "mode": "walk",
+          "min": 10
+        },
+        {
+          "mode": "subway",
+          "min": 10
+        },
+        {
+          "mode": "walk",
+          "min": 10
+        },
+        {
+          "mode": "walk",
+          "min": 10
+        }
+      ]
+    },
+    {
+      "id": "i-060",
+      "date": "2026-12-16",
+      "start": "09:30",
+      "duration": 35,
+      "category": "transport",
+      "name": "難波 → 扇町（堺筋線）",
+      "address": "日本橋站 → 扇町站",
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "person",
+        "status": "tbd"
+      },
+      "note": "步行到日本橋站轉堺筋線，估算。",
+      "mode": "subway",
+      "segments": [
+        {
+          "mode": "walk",
+          "min": 10
+        },
+        {
+          "mode": "subway",
+          "min": 20
+        },
+        {
+          "mode": "walk",
+          "min": 5
+        }
+      ]
+    },
+    {
+      "id": "i-061",
+      "date": "2026-12-16",
+      "start": "10:15",
+      "duration": 165,
+      "category": "spot",
+      "name": "Kids Plaza Osaka",
+      "address": "大阪市北區扇町2-1-7",
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "person",
+        "status": "tbd"
+      },
+      "note": "室內互動式兒童博物館，有攀爬、科學遊戲、角色扮演。開館日、時間、入場方式待確認（官方網站）。",
+      "lat": 34.7099,
+      "lng": 135.5147
+    },
+    {
+      "id": "i-062",
+      "date": "2026-12-16",
+      "start": "13:00",
+      "duration": 60,
+      "category": "food",
+      "name": "天神橋筋商店街午餐（待選）",
+      "address": "天神橋筋商店街",
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "person",
+        "status": "tbd"
+      },
+      "note": "在地小吃與餐廳，店家待選。",
+      "lat": 34.7075,
+      "lng": 135.513
+    },
+    {
+      "id": "i-063",
+      "date": "2026-12-16",
+      "start": "14:15",
+      "duration": 120,
+      "category": "spot",
+      "name": "天神橋筋商店街",
+      "address": "大阪市北區天神橋筋",
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "group",
+        "status": "tbd"
+      },
+      "note": "日本最長的商店街之一，小吃、零食、服飾、生活用品。",
+      "lat": 34.7075,
+      "lng": 135.513
+    },
+    {
+      "id": "i-064",
+      "date": "2026-12-16",
+      "start": "16:30",
+      "duration": 45,
+      "category": "transport",
+      "name": "天神橋筋 → 難波",
+      "address": "天神橋筋 → 難波站",
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "person",
+        "status": "tbd"
+      },
+      "note": "時長為估算。",
+      "mode": "subway",
+      "segments": [
+        {
+          "mode": "walk",
+          "min": 10
+        },
+        {
+          "mode": "subway",
+          "min": 25
+        },
+        {
+          "mode": "walk",
+          "min": 10
+        }
+      ]
+    },
+    {
+      "id": "i-065",
+      "date": "2026-12-16",
+      "start": "18:00",
+      "duration": 90,
+      "category": "food",
+      "name": "難波晚餐（待選）",
+      "address": "難波周邊",
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "person",
+        "status": "tbd"
+      },
+      "note": "最後一晚，可順路採買伴手禮、整理行李。",
+      "lat": 34.6659,
+      "lng": 135.5013
+    },
+    {
+      "id": "i-089",
+      "date": "2026-12-17",
+      "start": "07:45",
+      "duration": 45,
+      "category": "food",
+      "name": "早餐（飯店或難波周邊）",
+      "address": "大阪市中央區宗右衛門町5-15（〒542-0084）",
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "person",
+        "status": "tbd"
+      },
+      "note": "佔位項目。",
+      "lat": 34.669,
+      "lng": 135.5022
+    },
+    {
+      "id": "i-038",
+      "date": "2026-12-13",
+      "start": "12:50",
+      "duration": 30,
+      "category": "transport",
+      "mode": "subway",
+      "segments": [
+        {
+          "mode": "walk",
+          "min": 10
+        },
+        {
+          "mode": "subway",
+          "min": 12
+        },
+        {
+          "mode": "walk",
+          "min": 8
+        }
+      ],
+      "name": "難波 → 天王寺（御堂筋線）",
+      "address": "難波站 → 天王寺站",
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "person",
+        "status": "tbd"
+      },
+      "note": "御堂筋線直達，時長為估算，保留 10 分鐘緩衝。"
+    },
+    {
+      "id": "i-039",
+      "date": "2026-12-13",
+      "start": "15:10",
+      "duration": 30,
+      "category": "transport",
+      "mode": "subway",
+      "segments": [
+        {
+          "mode": "walk",
+          "min": 8
+        },
+        {
+          "mode": "subway",
+          "min": 12
+        },
+        {
+          "mode": "walk",
+          "min": 10
+        }
+      ],
+      "name": "天王寺 → 難波（御堂筋線）",
+      "address": "天王寺站 → 難波站",
+      "cost": {
+        "amount": null,
+        "currency": "JPY",
+        "unit": "person",
+        "status": "tbd"
+      },
+      "note": "午餐結束後回難波。時長為估算。"
+    }
+  ],
+  "packing": [
+    {
+      "id": "p-docs",
+      "title": "證件與金錢",
+      "items": [
+        {
+          "id": "p-1",
+          "name": "護照（5 人，效期需足夠）",
+          "qty": 5,
+          "note": "",
+          "done": false
+        },
+        {
+          "id": "p-2",
+          "name": "Visit Japan Web 入境 QR",
+          "qty": 1,
+          "note": "每人各一份，事先填寫",
+          "done": false
+        },
+        {
+          "id": "p-3",
+          "name": "電子機票／登機證截圖",
+          "qty": 2,
+          "note": "去程與回程",
+          "done": false
+        },
+        {
+          "id": "p-4",
+          "name": "日圓現金",
+          "qty": 1,
+          "note": "",
+          "done": false
+        },
+        {
+          "id": "p-5",
+          "name": "信用卡／IC 卡",
+          "qty": 1,
+          "note": "",
+          "done": false
+        }
+      ]
+    },
+    {
+      "id": "p-baby",
+      "title": "孩童用品",
+      "items": [
+        {
+          "id": "p-10",
+          "name": "尿布／拉拉褲",
+          "qty": 1,
+          "note": "依孩子年齡與天數準備",
+          "done": false
+        },
+        {
+          "id": "p-11",
+          "name": "濕紙巾",
+          "qty": 3,
+          "note": "",
+          "done": false
+        },
+        {
+          "id": "p-12",
+          "name": "備用衣物（上機與樂園各一套）",
+          "qty": 3,
+          "note": "",
+          "done": false
+        },
+        {
+          "id": "p-13",
+          "name": "零食與水壺",
+          "qty": 1,
+          "note": "",
+          "done": false
+        },
+        {
+          "id": "p-14",
+          "name": "嬰兒推車雨罩",
+          "qty": 1,
+          "note": "",
+          "done": false
+        }
+      ]
+    },
+    {
+      "id": "p-cloth",
+      "title": "衣物（冬季）",
+      "items": [
+        {
+          "id": "p-20",
+          "name": "保暖外套",
+          "qty": 5,
+          "note": "12 月名古屋、大阪偏冷",
+          "done": false
+        },
+        {
+          "id": "p-21",
+          "name": "發熱衣／內搭",
+          "qty": 5,
+          "note": "",
+          "done": false
+        },
+        {
+          "id": "p-22",
+          "name": "好走的鞋（走路多）",
+          "qty": 5,
+          "note": "",
+          "done": false
+        },
+        {
+          "id": "p-23",
+          "name": "圍巾、手套、帽子",
+          "qty": 5,
+          "note": "",
+          "done": false
+        }
+      ]
+    },
+    {
+      "id": "p-elec",
+      "title": "電子用品",
+      "items": [
+        {
+          "id": "p-30",
+          "name": "手機與充電線",
+          "qty": 4,
+          "note": "",
+          "done": false
+        },
+        {
+          "id": "p-31",
+          "name": "eSIM／分享器",
+          "qty": 1,
+          "note": "",
+          "done": false
+        },
+        {
+          "id": "p-32",
+          "name": "行動電源（需隨身，不可托運）",
+          "qty": 2,
+          "note": "",
+          "done": false
+        }
+      ]
+    },
+    {
+      "id": "p-med",
+      "title": "藥品與盥洗",
+      "items": [
+        {
+          "id": "p-40",
+          "name": "常備藥（退燒、腸胃、過敏）",
+          "qty": 1,
+          "note": "孩子用藥依醫師指示",
+          "done": false
+        },
+        {
+          "id": "p-41",
+          "name": "牙刷、盥洗用品",
+          "qty": 5,
+          "note": "",
+          "done": false
+        },
+        {
+          "id": "p-42",
+          "name": "口罩、乾洗手",
+          "qty": 1,
+          "note": "",
+          "done": false
+        }
+      ]
+    },
+    {
+      "id": "p-misc",
+      "title": "行李與其他",
+      "items": [
+        {
+          "id": "p-50",
+          "name": "大行李箱",
+          "qty": 2,
+          "note": "確認虎航／Thai Lion 托運額度",
+          "done": false
+        },
+        {
+          "id": "p-51",
+          "name": "手提行李",
+          "qty": 2,
+          "note": "",
+          "done": false
+        },
+        {
+          "id": "p-52",
+          "name": "嬰兒推車（折疊）",
+          "qty": 1,
+          "note": "確認登機前是否可使用到登機門",
+          "done": false
+        },
+        {
+          "id": "p-53",
+          "name": "折疊購物袋、塑膠袋",
+          "qty": 1,
+          "note": "",
+          "done": false
+        }
+      ]
+    }
+  ]
+}
+</script>
+<script src="app.js"></script>
+</body>
+</html>
